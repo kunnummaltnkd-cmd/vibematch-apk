@@ -1,0 +1,56 @@
+name: Build Vibe Match APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Phone-friendly: if you uploaded the project as a .zip, unpack it first.
+      - name: Find project (unzips an uploaded .zip if present)
+        run: |
+          ZIP=$(ls *.zip 2>/dev/null | head -1 || true)
+          if [ -n "$ZIP" ]; then
+            echo "Unzipping $ZIP"
+            unzip -q -o "$ZIP" -d _src
+            SETTINGS=$(find _src -name settings.gradle -not -path "*/build/*" | head -1)
+          else
+            SETTINGS=$(find . -name settings.gradle -not -path "./_src/*" | head -1)
+          fi
+          if [ -z "$SETTINGS" ]; then echo "settings.gradle not found - did you upload the project?"; exit 1; fi
+          echo "PROJ=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build APK
+        run: gradle -p "$PROJ" assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp "$PROJ/app/build/outputs/apk/release/app-release.apk" VibeMatch.apk
+
+      - name: Upload APK (Actions artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeMatch-APK
+          path: VibeMatch.apk
+
+      - name: Publish APK as a Release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Vibe Match v1.0.${{ github.run_number }}
+          files: VibeMatch.apk
